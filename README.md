@@ -26,10 +26,9 @@ The dataset is derived from publicly available Formula 1 historical data. Raw CS
   * `1` → Driver finished in Top 3
   * `0` → Driver did not finish in Top 3
 
-### Selected Features (12 columns)
+### Selected Features (11 columns: 10 predictors + target)
 
 * **grid** – Starting grid position
-* **laps** – Number of laps completed
 * **year** – Season year
 * **round** – Race round number
 * **driver_age** – Age of the driver during the race
@@ -41,13 +40,25 @@ The dataset is derived from publicly available Formula 1 historical data. Raw CS
 * **avg_finish_last_5_cat** – Average finishing position over last 5 races (categorised)
 * **podium_finish** – Target variable
 
-There are 12 features avaialabe including the y column
-And we use 1500 instances to train and 500 samples for testing
+There are 11 columns in total: 10 predictive features plus the `podium_finish` target.
+Training uses 1,000 rows and testing uses 500 rows, drawn from the 1,500 most recent
+races so that the split is chronological.
+
+**Note on `laps`:** an earlier version of this project used `laps` (laps completed in
+the race) as a feature. It was removed because laps completed is only known *after*
+the race has finished, which makes it unavailable at prediction time.
 
 The **raw test CSV used for evaluation and upload in the Streamlit app is located at:**
 `data/processed/f1_test.csv`
 
-A time-aware train–test split is used to avoid data leakage across seasons.
+A **chronological (time-aware) train–test split** is used: rows are sorted by
+`(year, round)` and the most recent 500 races are held out for testing, so no future
+information can reach the training set.
+
+**Rolling features are lagged.** `avg_grid_last_5` and `avg_finish_last_5` are computed
+with `.shift(1)` before the rolling window, so each row sees only the driver's *previous*
+races. Without the shift, `avg_finish_last_5` would include the current race's finishing
+position — the exact quantity `podium_finish` is derived from — leaking the target.
 
 ---
 
@@ -70,12 +81,12 @@ Since podium finishes are rare, accuracy alone is not sufficient. Hence, the fol
 
 | ML Model Name            | Accuracy | AUC    | Precision | Recall | F1 Score | MCC    |
 | ------------------------ | -------- | ------ | --------- | ------ | -------- | ------ |
-| Logistic Regression      | 0.914    | 0.9339 | 0.6716    | 0.6818 | 0.6767   | 0.6271 |
-| Decision Tree            | 0.898    | 0.7871 | 0.6087    | 0.6364 | 0.6222   | 0.5635 |
-| kNN                      | 0.886    | 0.8764 | 0.5692    | 0.5606 | 0.5649   | 0.4993 |
-| Naive Bayes              | 0.586    | 0.6716 | 0.2122    | 0.7879 | 0.3344   | 0.2324 |
-| Random Forest (Ensemble) | 0.920    | 0.9251 | 0.7955    | 0.5303 | 0.6364   | 0.6088 |
-| XGBoost (Ensemble)       | 0.920    | 0.9197 | 0.7031    | 0.6818 | 0.6923   | 0.6464 |
+| Logistic Regression      | 0.870    | 0.9132 | 0.6000    | 0.4000 | 0.4800   | 0.4201 |
+| Decision Tree            | 0.828    | 0.7122 | 0.4409    | 0.5467 | 0.4881   | 0.3894 |
+| kNN                      | 0.866    | 0.8144 | 0.5690    | 0.4400 | 0.4962   | 0.4250 |
+| Naive Bayes              | 0.402    | 0.8125 | 0.2005    | 1.0000 | 0.3341   | 0.2438 |
+| Random Forest (Ensemble) | 0.866    | 0.9174 | 0.5741    | 0.4133 | 0.4806   | 0.4133 |
+| XGBoost (Ensemble)       | 0.878    | 0.9085 | 0.5946    | 0.5867 | 0.5906   | 0.5189 |
 
 *(Metrics computed using the uploaded test file: `data/processed/f1_test.csv` in the Streamlit application.)**
 
@@ -98,4 +109,12 @@ Since podium finishes are rare, accuracy alone is not sufficient. Hence, the fol
 
 Among all the models tested, **ensemble models (Random Forest and XGBoost)** perform the best on this dataset. Since podium finishes are rare, metrics like **F1 Score and MCC** are more meaningful than accuracy alone. The results highlight the importance of choosing appropriate evaluation metrics and using time-aware data splitting to avoid data leakage.
 
-This project demonstrates a complete machine learning pipeline—from raw data processing to model evaluation and deployment using Streamlit—at an undergraduate level.
+This project demonstrates a complete machine learning pipeline — from raw data
+processing through feature engineering, model training, and evaluation, to deployment
+as a live Streamlit application.
+
+**Correction history:** the metrics above were re-computed after fixing target leakage in
+the rolling-average features and switching from a stratified random split to a
+chronological one. The earlier reported figures (XGBoost F1 0.692 / MCC 0.646) were
+inflated by that leakage; the current figures (F1 0.591 / MCC 0.519) reflect the
+corrected pipeline.

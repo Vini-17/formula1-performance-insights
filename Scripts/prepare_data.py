@@ -74,16 +74,12 @@ df = df.sort_values(["driverId", "year", "round"])
 
 df["avg_grid_last_5"] = (
     df.groupby("driverId")["grid"]
-    .rolling(5, min_periods=1)
-    .mean()
-    .reset_index(level=0, drop=True)
+    .transform(lambda s: s.shift(1).rolling(5, min_periods=1).mean())
 )
 
 df["avg_finish_last_5"] = (
     df.groupby("driverId")["positionOrder"]
-    .rolling(5, min_periods=1)
-    .mean()
-    .reset_index(level=0, drop=True)
+    .transform(lambda s: s.shift(1).rolling(5, min_periods=1).mean())
 )
 
 # Binning rolling features
@@ -104,7 +100,6 @@ df["avg_finish_last_5_cat"] = pd.cut(
 # ==============================
 final_df = df.loc[:, [
     "grid",
-    "laps",
     "year",
     "round",
     "driver_age",
@@ -122,7 +117,6 @@ final_df = df.loc[:, [
 # ==============================
 numeric_cols = [
     "grid",
-    "laps",
     "year",
     "round",
     "driver_age",
@@ -139,30 +133,20 @@ final_df = final_df.dropna()
 # ==============================
 # 9. Sample EXACTLY 1500 rows
 # ==============================
-X = final_df.drop("podium_finish", axis=1)
-y = final_df["podium_finish"]
+final_df = final_df.sort_values(["year", "round"]).reset_index(drop=True)
 
-X_cls, _, y_cls, _ = train_test_split(
-    X,
-    y,
-    train_size=CLASSIFICATION_SIZE,
-    random_state=42,
-    stratify=y
-)
+# Chronological split: the most recent races become the test set, so no
+# future information can reach the training set.
+window = final_df.tail(TRAIN_SIZE + TEST_SIZE)
+train_df_raw = window.head(TRAIN_SIZE)
+test_df_raw = window.tail(TEST_SIZE)
 
-classification_df = pd.concat([X_cls, y_cls], axis=1)
+classification_df = window.copy()
 
-# ==============================
-# 10. Split into TRAIN / TEST
-# ==============================
-X_train, X_test, y_train, y_test = train_test_split(
-    X_cls,
-    y_cls,
-    train_size=TRAIN_SIZE,
-    test_size=TEST_SIZE,
-    random_state=42,
-    stratify=y_cls
-)
+X_train = train_df_raw.drop("podium_finish", axis=1)
+y_train = train_df_raw["podium_finish"]
+X_test = test_df_raw.drop("podium_finish", axis=1)
+y_test = test_df_raw["podium_finish"]
 
 train_df = pd.concat([X_train, y_train], axis=1)
 test_df = pd.concat([X_test, y_test], axis=1)

@@ -34,7 +34,6 @@ y = df[TARGET_COL]
 # -------------------------------------------------
 numerical_features = [
     "grid",
-    "laps",
     "year",
     "round",
     "driver_age",
